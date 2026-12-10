@@ -823,7 +823,16 @@ const LAT=52.9548,LON=-1.1581;
 const S={fa:18,is:17,asr:1,bed:1380,rev:180,adj:{fajr:0,dhuhr:0,asr:0,maghrib:0,isha:0}};
 const R=Math.PI/180,sin=a=>Math.sin(a*R),cos=a=>Math.cos(a*R),tan=a=>Math.tan(a*R),asin=x=>Math.asin(x)/R,acos=x=>Math.acos(x)/R,atan2=(y,x)=>Math.atan2(y,x)/R,acot=x=>Math.atan(1/x)/R,fix=(a,b)=>a-b*Math.floor(a/b);
 function sun(jd){const D=jd-2451545,g=fix(357.529+.98560028*D,360),q=fix(280.459+.98564736*D,360),L=fix(q+1.915*sin(g)+.02*sin(2*g),360),e=23.439-3.6e-7*D,RA=fix(atan2(cos(e)*sin(L),cos(L))/15,24);let eq=q/15-RA;if(eq>12)eq-=24;if(eq<-12)eq+=24;return{d:asin(sin(e)*sin(L)),eq}}
-function tzOff(y,m,d){try{return +new Date(Date.UTC(y,m,d,12)).toLocaleString("en-GB",{timeZone:"Europe/London",hour:"2-digit",hour12:false})-12}catch(e){return 0}}
+function tzOff(y,m,d){
+ try{
+  const date=new Date(Date.UTC(y,m,d,12));
+  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date);
+  const hour=Number(parts.find(p=>p.type==="hour")?.value);
+  const minute=Number(parts.find(p=>p.type==="minute")?.value);
+  if(!Number.isFinite(hour)||!Number.isFinite(minute))return 0;
+  return hour+minute/60-12;
+ }catch(e){return 0}
+}
 function times(d){
  const y=d.getFullYear(),m=d.getMonth(),dd=d.getDate(),sp=sun(Date.UTC(y,m,dd)/864e5+2440588),mid=12-sp.eq-LON/15,tz=tzOff(y,m,dd);
  const ang=a=>{const x=(-sin(a)-sin(LAT)*sin(sp.d))/(cos(LAT)*cos(sp.d));return Math.abs(x)<=1?acos(x)/15:NaN};
