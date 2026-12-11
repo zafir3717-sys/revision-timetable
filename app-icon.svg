@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><linearGradient id="ring" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5796f5"/><stop offset="1" stop-color="#70e1cb"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="#111a38"/>
+<path d="M512 222 A290 290 0 1 1 262 365" fill="none" stroke="#293253" stroke-width="64" stroke-linecap="round"/>
+<path d="M512 222 A290 290 0 1 1 262 365" fill="none" stroke="url(#ring)" stroke-width="64" stroke-linecap="round"/>
+<path d="M324 421 Q418 385 512 444 Q606 385 700 421 L700 603 Q606 566 512 636 Q418 566 324 603Z" fill="#5789f8" stroke="#5789f8" stroke-width="36" stroke-linejoin="round"/>
+<path d="M324 421 Q418 385 512 444 L512 614 Q418 548 324 590Z" fill="#f4f1e9"/>
+<path d="M700 421 Q606 385 512 444 L512 614 Q606 548 700 590Z" fill="#f4f1e9"/>
+<path d="M512 444 V614" stroke="#c9c8c3" stroke-width="8"/>
+<g fill="none" stroke="#9bb8f7" stroke-width="12" stroke-linecap="round"><path d="M362 463 Q416 446 475 470"/><path d="M362 501 Q416 484 475 508"/><path d="M549 470 Q608 446 662 463"/><path d="M549 508 Q608 484 662 501"/></g>
+</svg>
