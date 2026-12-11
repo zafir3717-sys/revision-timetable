@@ -830,6 +830,21 @@ input,select{border-radius:12px}
   </div>
  </div>
 </div>
+<div class="auth-back" id="authBack" role="dialog" aria-modal="true" aria-labelledby="authHeading">
+ <div class="auth-box">
+  <h2 id="authHeading">Sync your progress</h2>
+  <p id="authIntro">Sign in with the same account on each device to keep your revision progress in sync.</p>
+  <label class="auth-field">Email address<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+  <label class="auth-field">Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+  <p class="auth-error" id="authError" aria-live="polite"></p>
+  <div class="auth-actions">
+   <button class="btn" id="authSubmit" type="button">Sign in</button>
+   <button class="btn-soft" id="authSwitch" type="button">Create account</button>
+   <button class="btn-soft" id="authClose" type="button">Cancel</button>
+  </div>
+ </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 //CALC-START
@@ -1783,19 +1798,5 @@ renderGreeting();
 initSync();
 document.addEventListener("click",e=>{const m=document.querySelector(".more");if(m&&!m.contains(e.target))m.open=false});
 </script>
-<div class="auth-back" id="authBack" role="dialog" aria-modal="true" aria-labelledby="authHeading">
- <div class="auth-box">
-  <h2 id="authHeading">Sync your progress</h2>
-  <p id="authIntro">Sign in with the same account on each device to keep your revision progress in sync.</p>
-  <label class="auth-field">Email address<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
-  <label class="auth-field">Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
-  <p class="auth-error" id="authError" aria-live="polite"></p>
-  <div class="auth-actions">
-   <button class="btn" id="authSubmit" type="button">Sign in</button>
-   <button class="btn-soft" id="authSwitch" type="button">Create account</button>
-   <button class="btn-soft" id="authClose" type="button">Cancel</button>
-  </div>
- </div>
-</div>
 
 </body></html>
