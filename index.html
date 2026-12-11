@@ -1589,7 +1589,7 @@ $("authSubmit").onclick=async()=>{
  if(password.length<6){$("authError").textContent="Use a password with at least 6 characters.";return}
  btn.disabled=true;btn.textContent=_authMode==="signup"?"Creating…":"Signing in…";
  try{
-  let result=_authMode==="signup"?await _supabase.auth.signUp({email,password}):await _supabase.auth.signInWithPassword({email,password});
+  let result=_authMode==="signup"?await _supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}}):await _supabase.auth.signInWithPassword({email,password});
   if(result.error)throw result.error;
   if(_authMode==="signup"&&!result.data.session){$("authError").textContent="Account created. Check your email to confirm it, then return here and sign in.";return}
   $("authBack").classList.remove("open");
