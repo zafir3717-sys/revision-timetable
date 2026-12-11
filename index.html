@@ -642,6 +642,18 @@ input,select{border-radius:12px}
 .it-sw button.on{border-color:var(--ink)}
 .it-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
 #itHide p{margin:14px 0 0;color:var(--mute)}
+
+.auth-back{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.58);display:none;align-items:center;justify-content:center;padding:16px}
+.auth-back.open{display:flex}
+.auth-box{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:24px;width:min(420px,100%);box-shadow:0 20px 70px rgba(0,0,0,.25)}
+.auth-box h2{margin:0 0 6px;font-family:'Bricolage Grotesque',sans-serif}
+.auth-box p{color:var(--mute);font-size:.9rem;line-height:1.5}
+.auth-field{display:grid;gap:6px;margin-top:14px;font-size:.85rem;font-weight:600;color:var(--mute)}
+.auth-field input{width:100%;font:inherit;font-size:1rem;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.auth-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.auth-error{color:#c24136!important;min-height:1.2em}
+#authBtn{white-space:nowrap}
+
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Amiri:wght@400;700&display=swap"></head>
 <body><div class="wrap">
@@ -654,6 +666,7 @@ input,select{border-radius:12px}
  <div class="top-actions">
   <button class="timer-badge" id="navTimerBadge" type="button" title="Open Study Timer"><span class="dot"></span><span id="navTimerTxt">00:00</span></button>
   <span class="chip" id="syncChip">Local only</span>
+   <button class="btn-soft" id="authBtn" type="button">Sign in</button>
   <button class="btn-soft" id="themeBtn" type="button">Theme: Light</button>
   <details class="more"><summary>Data</summary><div class="more-pop"><button class="btn-soft" id="resetBtn" type="button">Reset settings</button>
   <button class="btn-soft" id="clearBtn" type="button">Clear progress</button>
@@ -817,6 +830,7 @@ input,select{border-radius:12px}
   </div>
  </div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 //CALC-START
 const LAT=52.9548,LON=-1.1581;
@@ -1122,7 +1136,7 @@ try{
  }
 }catch(e){}
 
-const save=()=>{try{localStorage.setItem("rt",JSON.stringify({...S,done:doneMap,timerLogs,subj:timerSubj,custom:customItems,hidden:hiddenRules,theme:themeMode}))}catch(e){}};
+const save=()=>{try{localStorage.setItem("rt",JSON.stringify({...S,done:doneMap,timerLogs,subj:timerSubj,custom:customItems,hidden:hiddenRules,theme:themeMode}))}catch(e){}scheduleSync()};
 applyTheme();
 
 $("m").value=S.fa+"/"+S.is;$("a").value=S.asr;
@@ -1159,12 +1173,13 @@ $("clearBtn").onclick=function(){
  this.dataset.arm=1;this.textContent="Tap again to confirm";
  _ct=setTimeout(()=>{delete this.dataset.arm;this.textContent="Clear progress"},4000);
 };
-$("expBtn").onclick=async()=>{
+$("expBtn").onclick=()=>{
  try{
-  const d=await claude.use("downloads");
-  if(!d){showFlipToast("Export isn’t available here");return}
-  await d.save({filename:"revision-timetable-backup.json",data:JSON.stringify({...S,done:doneMap,timerLogs,subj:timerSubj,custom:customItems,hidden:hiddenRules})});
- }catch(e){}
+  const data=JSON.stringify({...S,done:doneMap,timerLogs,subj:timerSubj,custom:customItems,hidden:hiddenRules,theme:themeMode},null,2);
+  const url=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+  const a=document.createElement("a");a.href=url;a.download="revision-timetable-backup.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){showFlipToast("Export couldn’t be created")}
 };
 $("impBtn").onclick=()=>$("impFile").click();
 $("impFile").onchange=e=>{
@@ -1421,7 +1436,7 @@ function rowAct(i){
   ?'<button type="button" class="rowbtn" data-ed="'+escH(i.cid)+'" aria-label="Edit '+escH(i.l)+'" title="Edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>'
   :'<button type="button" class="rowbtn" data-hd="'+escH(i.t+"|"+i.l)+'" aria-label="Hide '+escH(i.l)+'" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
 }
-function saveCustom(){_bc.clear();save();if(_ready)_col.doc("custom").set({items:customItems,hidden:hiddenRules}).catch(()=>setChip("Sync error"));render()}
+function saveCustom(){_bc.clear();save();render()}
 let itEdit=null;
 const itClose=()=>$("itBack").classList.remove("open");
 const setSw=c=>$("itC").querySelectorAll("[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===c));
@@ -1461,88 +1476,121 @@ const hideRule=d=>{if(!hiddenRules.some(h=>h.k===itEdit.tl&&h.d===d))hiddenRules
 $("itHideDay").onclick=()=>hideRule(itEdit.key);
 $("itHideAll").onclick=()=>hideRule(null);
 
-// ---- Cross-device sync (Claude db, private to the signed-in person) ----
-let _col=null,_ready=false,_st;
+// ---- Supabase account + cross-device sync ----
+const SUPABASE_URL="https://wueixdzjdzniphnnydqr.supabase.co";
+const SUPABASE_KEY="sb_publishable_VNvhCLAteIEBJRBYDKX0ag_c2-L-JwB";
 const setChip=s=>{const c=$("syncChip");if(c)c.textContent=s};
 const dayOf=id=>id.split("|")[0];
-function saveSettings(){
- if(!_ready)return;
- clearTimeout(_st);
- _st=setTimeout(()=>{_col.doc("settings").set({fa:S.fa,is:S.is,asr:S.asr,bed:S.bed,rev:S.rev,adj:S.adj}).catch(()=>setChip("Sync error"))},600);
+let _supabase=null,_user=null,_ready=false,_st=null,_cloudChannel=null,_suppressSync=false,_authMode="signin",_lastCloudWrite=0;
+function localSnapshot(){return {...S,done:doneMap,timerLogs,subj:timerSubj,custom:customItems,hidden:hiddenRules,theme:themeMode}}
+function scheduleSync(){
+ if(!_ready||_suppressSync)return;
+ clearTimeout(_st);setChip("Syncing…");
+ _st=setTimeout(async()=>{try{
+  const {error}=await _supabase.from("revision_data").upsert({user_id:_user.id,data:localSnapshot(),updated_at:new Date().toISOString()},{onConflict:"user_id"});
+  if(error)throw error;_lastCloudWrite=Date.now();setChip("Synced");
+ }catch(e){console.error("Supabase sync:",e);setChip("Sync error")}},700);
 }
-function saveDay(k){
- if(!_ready)return;
- const done=Object.keys(doneMap).filter(i=>doneMap[i]&&dayOf(i)===k);
- _col.doc("day-"+k).set({done,logged:Math.round(timerLogs[k]||0),subj:timerSubj[k]||{}}).catch(()=>setChip("Sync error"));
-}
-function clearDb(){
- if(!_ready)return;
- new Set([...Object.keys(doneMap).map(dayOf),...Object.keys(timerLogs)]).forEach(k=>_col.doc("day-"+k).delete().catch(()=>{}));
-}
+function saveSettings(){scheduleSync()}
+function saveDay(k){scheduleSync()}
+function clearDb(){scheduleSync()}
 function fillInputs(){
  $("m").value=S.fa+"/"+S.is;$("a").value=S.asr;$("bed").value=t2(S.bed);$("rev").value=S.rev/60;
  document.querySelectorAll("[data-a]").forEach(e=>e.value=S.adj[e.dataset.a]);
 }
-function pushAll(){
- if(!_ready)return;
- _col.doc("settings").set({fa:S.fa,is:S.is,asr:S.asr,bed:S.bed,rev:S.rev,adj:S.adj}).catch(()=>{});
- _col.doc("custom").set({items:customItems,hidden:hiddenRules}).catch(()=>{});
- new Set([...Object.keys(doneMap).map(dayOf),...Object.keys(timerLogs)]).forEach(saveDay);
+function pushAll(){scheduleSync()}
+function mergeObjectsPreferMax(a,b){
+ const out={...(a||{})};Object.entries(b||{}).forEach(([k,v])=>{out[k]=typeof v==="number"&&typeof out[k]==="number"?Math.max(out[k],v):v});return out;
 }
-function importState(o){
+function mergeSnapshots(cloud,local){
+ const c=cloud||{},l=local||{},out={...l,...c};
+ ["fa","is","asr","bed","rev"].forEach(k=>{if(typeof c[k]==="number")out[k]=c[k]});
+ out.adj=Object.assign({fajr:0,dhuhr:0,asr:0,maghrib:0,isha:0},l.adj,c.adj);
+ out.done={...(l.done||{}),...(c.done||{})};
+ Object.keys(l.done||{}).forEach(k=>{if(l.done[k])out.done[k]=true});
+ out.timerLogs=mergeObjectsPreferMax(l.timerLogs,c.timerLogs);
+ out.subj={...(l.subj||{})};
+ Object.entries(c.subj||{}).forEach(([day,subjects])=>{out.subj[day]=mergeObjectsPreferMax(out.subj[day],subjects)});
+ const byId=new Map();[...(l.custom||[]),...(c.custom||[])].forEach(item=>{if(item&&item.id)byId.set(item.id,{...(byId.get(item.id)||{}),...item})});
+ out.custom=[...byId.values()];
+ const hidden=new Map();[...(l.hidden||[]),...(c.hidden||[])].forEach(item=>{if(item)hidden.set(String(item.k)+"|"+String(item.d??""),item)});
+ out.hidden=[...hidden.values()];
+ out.theme=c.theme||l.theme||themeMode;
+ return out;
+}
+function applyLocalSnapshot(o){
+ if(!o)return;
  ["fa","is","asr","bed","rev"].forEach(k=>{if(typeof o[k]==="number")S[k]=o[k]});
  S.adj=Object.assign({fajr:0,dhuhr:0,asr:0,maghrib:0,isha:0},o.adj);
- if(o.done&&typeof o.done==="object")doneMap=o.done;
- if(o.timerLogs&&typeof o.timerLogs==="object")timerLogs=o.timerLogs;
- if(o.subj&&typeof o.subj==="object")timerSubj=o.subj;
- if(Array.isArray(o.custom))customItems=o.custom;
- if(Array.isArray(o.hidden))hiddenRules=o.hidden;
- _bc.clear();
- save();fillInputs();render();pushAll();
+ doneMap=o.done&&typeof o.done==="object"?o.done:{};
+ timerLogs=o.timerLogs&&typeof o.timerLogs==="object"?o.timerLogs:{};
+ timerSubj=o.subj&&typeof o.subj==="object"?o.subj:{};
+ customItems=Array.isArray(o.custom)?o.custom:[];
+ hiddenRules=Array.isArray(o.hidden)?o.hidden:[];
+ if(o.theme)themeMode=o.theme;
+ _suppressSync=true;
+ try{localStorage.setItem("rt",JSON.stringify(localSnapshot()))}catch(e){}
+ _suppressSync=false;
+ applyTheme();fillInputs();render();renderFlipDigits();refreshFocus();
 }
-function applySnapshot(snap){
- const nd={},nl={},ns={};let st=null,cu=null;
- snap.docs.forEach(d=>{
-  const v=d.data()||{};
-  if(d.id==="settings")st=v;else if(d.id==="custom")cu=v;
-  else if(d.id.startsWith("day-")){
-   const k=d.id.slice(4);
-   (Array.isArray(v.done)?v.done:[]).forEach(i=>{nd[i]=true});
-   if(+v.logged>0)nl[k]=+v.logged;
-   if(v.subj&&typeof v.subj==="object")ns[k]=v.subj;
+function importState(o){
+ const merged=mergeSnapshots(localSnapshot(),o);applyLocalSnapshot(merged);scheduleSync();
+}
+async function connectUser(user){
+ if(!user){_user=null;_ready=false;if(_cloudChannel){await _supabase.removeChannel(_cloudChannel);_cloudChannel=null}setChip("Local only");$("authBtn").textContent="Sign in";return}
+ if(_user&&_user.id===user.id&&_ready)return;
+ _user=user;_ready=false;setChip("Syncing…");
+ try{
+  const {data,error}=await _supabase.from("revision_data").select("data").eq("user_id",user.id).maybeSingle();
+  if(error)throw error;
+  const local=localSnapshot();
+  if(data&&data.data){
+   const merged=mergeSnapshots(data.data,local);
+   applyLocalSnapshot(merged);
   }
- });
- doneMap=nd;timerLogs=nl;timerSubj=ns;
- if(cu){customItems=Array.isArray(cu.items)?cu.items:[];hiddenRules=Array.isArray(cu.hidden)?cu.hidden:[]}
- else if(_ready&&(customItems.length||hiddenRules.length))_col.doc("custom").set({items:customItems,hidden:hiddenRules}).catch(()=>{});
- _bc.clear();
- if(st){
-  ["fa","is","asr","bed","rev"].forEach(k=>{if(typeof st[k]==="number")S[k]=st[k]});
-  S.adj=Object.assign({fajr:0,dhuhr:0,asr:0,maghrib:0,isha:0},st.adj);
-  if(!document.activeElement||!["INPUT","SELECT"].includes(document.activeElement.tagName))fillInputs();
- }
- save();render();renderFlipDigits();refreshFocus();
+  _ready=true;$("authBtn").textContent="Sign out";
+  if(!data||!data.data||JSON.stringify(data.data)!==JSON.stringify(localSnapshot()))scheduleSync();
+  setChip("Synced");
+  if(_cloudChannel)await _supabase.removeChannel(_cloudChannel);
+  _cloudChannel=_supabase.channel("revision-data-"+user.id)
+   .on("postgres_changes",{event:"UPDATE",schema:"public",table:"revision_data",filter:"user_id=eq."+user.id},payload=>{
+    if(Date.now()-_lastCloudWrite<2500)return;
+    if(payload.new&&payload.new.data)applyLocalSnapshot(payload.new.data);
+    setChip("Synced");
+   }).subscribe();
+ }catch(e){console.error("Supabase load:",e);_ready=false;setChip("Sync error")}
 }
+function openAuth(){_authMode=_user?"signout":"signin";$("authBack").classList.add("open");$("authError").textContent="";$("authHeading").textContent=_user?"Sign out?":"Sync your progress";$("authIntro").textContent=_user?"You’re signed in. Signing out will stop cloud syncing on this device.":"Use the same email and password on each device to sync your revision progress.";$("authEmail").parentElement.hidden=!!_user;$("authPassword").parentElement.hidden=!!_user;$("authSubmit").textContent=_user?"Sign out":"Sign in";$("authSwitch").hidden=!!_user;$("authClose").textContent="Cancel"}
+function setAuthMode(mode){_authMode=mode;$("authHeading").textContent=mode==="signup"?"Create your account":"Sign in";$("authIntro").textContent=mode==="signup"?"Create an account to sync your timetable and progress across devices.":"Sign in with the same account you use on your other devices.";$("authSubmit").textContent=mode==="signup"?"Create account":"Sign in";$("authSwitch").textContent=mode==="signup"?"I already have an account":"Create account";$("authPassword").autocomplete=mode==="signup"?"new-password":"current-password";$("authError").textContent=""}
+$("authBtn").onclick=openAuth;
+$("authClose").onclick=()=>$("authBack").classList.remove("open");
+$("authBack").addEventListener("mousedown",e=>{if(e.target===$("authBack"))$("authBack").classList.remove("open")});
+$("authSwitch").onclick=()=>setAuthMode(_authMode==="signup"?"signin":"signup");
+$("authSubmit").onclick=async()=>{
+ const btn=$("authSubmit"),email=$("authEmail").value.trim(),password=$("authPassword").value;
+ $("authError").textContent="";
+ if(_user&&_authMode==="signout"){await _supabase.auth.signOut();$("authBack").classList.remove("open");return}
+ if(!email||!password){$("authError").textContent="Enter your email and password.";return}
+ if(password.length<6){$("authError").textContent="Use a password with at least 6 characters.";return}
+ btn.disabled=true;btn.textContent=_authMode==="signup"?"Creating…":"Signing in…";
+ try{
+  let result=_authMode==="signup"?await _supabase.auth.signUp({email,password}):await _supabase.auth.signInWithPassword({email,password});
+  if(result.error)throw result.error;
+  if(_authMode==="signup"&&!result.data.session){$("authError").textContent="Account created. Check your email to confirm it, then return here and sign in.";return}
+  $("authBack").classList.remove("open");
+ }catch(e){$("authError").textContent=e.message||"Couldn’t sign in. Check your details and try again."}
+ finally{btn.disabled=false;btn.textContent=_authMode==="signup"?"Create account":"Sign in"}
+};
 async function initSync(){
  try{
-  const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
-  const uid=user&&await user.id();
-  if(!db||!uid)return;
-  setChip("Syncing…");
-  const col=db.collection("data/users/"+uid);
-  col.onSnapshot(snap=>{
-   if(!_ready){
-    if(snap.metadata.fromCache)return; // wait for the server's answer before ever writing
-    _col=col;_ready=true;
-    if(snap.empty){pushAll()} else applySnapshot(snap);
-    setChip("Synced");return;
-   }
-   applySnapshot(snap);setChip("Synced");
-  },()=>setChip("Sync error"));
- }catch(e){}
+  if(!window.supabase||!window.supabase.createClient)throw new Error("Supabase library didn’t load");
+  _supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  _supabase.auth.onAuthStateChange((event,session)=>{setTimeout(()=>connectUser(session&&session.user),0)});
+  const {data,error}=await _supabase.auth.getSession();if(error)throw error;
+  await connectUser(data.session&&data.session.user);
+ }catch(e){console.error("Supabase init:",e);setChip("Sync unavailable")}
 }
-setTimeout(()=>{if(!_ready)setChip("Local only")},15000);
-
+setTimeout(()=>{if(!_ready&&!_user)setChip("Local only")},15000);
 // Flip Study Timer Controller
 const T={mode:"up",presetSec:45*60,running:false,startTs:0,hb:0,accSec:0,unloggedSec:0,iv:null};
 const saveTimer=()=>{try{localStorage.setItem("rt_timer",JSON.stringify({mode:T.mode,presetSec:T.presetSec,running:T.running,startTs:T.startTs,hb:T.hb,accSec:T.accSec,unloggedSec:T.unloggedSec}))}catch(e){}};
@@ -1734,4 +1782,20 @@ if(T.resume)startTimer(true);else{if(_stale)commitTimerSeconds(T.unloggedSec);re
 renderGreeting();
 initSync();
 document.addEventListener("click",e=>{const m=document.querySelector(".more");if(m&&!m.contains(e.target))m.open=false});
-</script></body></html>
+</script>
+<div class="auth-back" id="authBack" role="dialog" aria-modal="true" aria-labelledby="authHeading">
+ <div class="auth-box">
+  <h2 id="authHeading">Sync your progress</h2>
+  <p id="authIntro">Sign in with the same account on each device to keep your revision progress in sync.</p>
+  <label class="auth-field">Email address<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+  <label class="auth-field">Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+  <p class="auth-error" id="authError" aria-live="polite"></p>
+  <div class="auth-actions">
+   <button class="btn" id="authSubmit" type="button">Sign in</button>
+   <button class="btn-soft" id="authSwitch" type="button">Create account</button>
+   <button class="btn-soft" id="authClose" type="button">Cancel</button>
+  </div>
+ </div>
+</div>
+
+</body></html>
