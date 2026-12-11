@@ -837,6 +837,7 @@ input,select{border-radius:12px}
   <label class="auth-field">Email address<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
   <label class="auth-field">Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
   <p class="auth-error" id="authError" aria-live="polite"></p>
+  <button class="btn-soft" id="authResend" type="button" hidden>Resend confirmation email</button>
   <div class="auth-actions">
    <button class="btn" id="authSubmit" type="button">Sign in</button>
    <button class="btn-soft" id="authSwitch" type="button">Create account</button>
@@ -1581,6 +1582,7 @@ $("authBtn").onclick=openAuth;
 $("authClose").onclick=()=>$("authBack").classList.remove("open");
 $("authBack").addEventListener("mousedown",e=>{if(e.target===$("authBack"))$("authBack").classList.remove("open")});
 $("authSwitch").onclick=()=>setAuthMode(_authMode==="signup"?"signin":"signup");
+$("authResend").onclick=async()=>{const email=$("authEmail").value.trim();if(!email){$("authError").textContent="Enter your email address first.";return}const b=$("authResend");b.disabled=true;b.textContent="Sending…";try{const {error}=await _supabase.auth.resend({type:"signup",email,options:{emailRedirectTo:window.location.origin+window.location.pathname}});if(error)throw error;$("authError").textContent="A fresh confirmation email has been sent. Check your inbox."; }catch(e){$("authError").textContent=e.message||"Could not resend the email. Try again shortly."}finally{b.disabled=false;b.textContent="Resend confirmation email"}};
 $("authSubmit").onclick=async()=>{
  const btn=$("authSubmit"),email=$("authEmail").value.trim(),password=$("authPassword").value;
  $("authError").textContent="";
@@ -1591,7 +1593,7 @@ $("authSubmit").onclick=async()=>{
  try{
   let result=_authMode==="signup"?await _supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin+window.location.pathname}}):await _supabase.auth.signInWithPassword({email,password});
   if(result.error)throw result.error;
-  if(_authMode==="signup"&&!result.data.session){$("authError").textContent="Account created. Check your email to confirm it, then return here and sign in.";return}
+  if(_authMode==="signup"&&!result.data.session){$("authError").textContent="Account created. Check your email to confirm it, then return here and sign in.";$("authResend").hidden=false;return}
   $("authBack").classList.remove("open");
  }catch(e){$("authError").textContent=e.message||"Couldn’t sign in. Check your details and try again."}
  finally{btn.disabled=false;btn.textContent=_authMode==="signup"?"Create account":"Sign in"}
